@@ -75,6 +75,9 @@ td.name{font-weight:700;white-space:nowrap}
 td.topic{max-width:420px}
 td.price,th.price{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 td.price{font-weight:700}
+td.pct{white-space:nowrap;text-align:right}
+td.pct input{width:62px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;font-size:14px;text-align:right}
+td.pct small{display:block;color:var(--muted);font-size:12px}
 td.pnote{font-size:14px;color:var(--muted);max-width:200px}
 .pill,.sel{display:inline-block;padding:2px 10px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap}
 .sel{font:inherit;font-size:13px;font-weight:700;border:1px solid transparent;cursor:pointer;padding:3px 8px}
@@ -146,12 +149,12 @@ dialog h2{font:700 22px/1.2 var(--font-display);margin:0}
     <table>
       <thead><tr>
         <th class="sortable" id="thNum" title="Изменить порядок">№ ↓</th><th>ФИО</th><th>Статус</th><th>Оплата</th>
-        <th class="edit-only price">Цена, ₽</th><th class="edit-only">Примечание</th><th class="edit-only">Реферал</th><th>Тема</th>
+        <th class="edit-only price">Цена, ₽</th><th class="edit-only">Примечание</th><th class="edit-only">Реферал</th><th class="edit-only price">% реферала</th><th>Тема</th>
       </tr></thead>
-      <tbody id="tbody"><tr><td colspan="8" class="note">Загружаю список…</td></tr></tbody>
+      <tbody id="tbody"><tr><td colspan="9" class="note">Загружаю список…</td></tr></tbody>
     </table>
   </div>
-  <p class="sub edit-only">Статус, оплата и реферал меняются прямо в таблице. Нажмите на строку, чтобы изменить остальное. Цену, примечание и реферала видите только вы, остальным у ФИО видна только *.</p>
+  <p class="sub edit-only">Статус, оплата и реферал меняются прямо в таблице. Нажмите на строку, чтобы изменить остальное. Цену, примечание, реферала и его процент видите только вы, остальным у ФИО видна только *.</p>
   <footer><button type="button" id="editToggle" class="edit-link">редактирование таблицы</button></footer>
 </div>
 
@@ -181,6 +184,7 @@ dialog h2{font:700 22px/1.2 var(--font-display);margin:0}
       <div class="field"><label for="iPrice">Цена, ₽</label><input id="iPrice" type="number" min="0" step="50" inputmode="numeric" placeholder="1500"></div>
       <div class="field"><label for="iRef">Реферал</label><select id="iRef"><option value="0">Не реферал</option><option value="1">Реферал</option></select></div>
     </div>
+    <div class="field" id="pctField"><label for="iPct">% реферала (сколько уходит рефералу)</label><input id="iPct" type="number" min="0" max="100" step="1" placeholder="например: 20"></div>
     <div class="field"><label for="iNote">Примечание (видно только вам)</label><input id="iNote" placeholder="например: после зачета"></div>
     <div class="field"><label for="iTopic">Тема</label><textarea id="iTopic" required></textarea></div>
     <p class="err" id="rowErr"></p>
@@ -261,14 +265,14 @@ dialog h2{font:700 22px/1.2 var(--font-display);margin:0}
   }
   async function loadPrivate(){
     const d = await rpc('ref_private_list');
-    priv = new Map(d.map(x => [x.id, { price: x.price == null ? null : Number(x.price), note: x.note || '' }]));
+    priv = new Map(d.map(x => [x.id, { price: x.price == null ? null : Number(x.price), note: x.note || '', refPct: x.ref_pct == null ? null : Number(x.ref_pct) }]));
   }
   async function reload(){
     try { await loadPublic(); if (edit) await loadPrivate(); render(); }
     catch(e){ if (!loaded) setNote('Не удалось загрузить список. Обновите страницу.', true); else toast('Не удалось обновить данные'); }
   }
 
-  function setNote(t, warn){ const tb=$('#tbody'); tb.replaceChildren(); const tr=el('tr'), td=el('td','note'+(warn?' warn':''),t); td.colSpan=8; tr.appendChild(td); tb.appendChild(tr); }
+  function setNote(t, warn){ const tb=$('#tbody'); tb.replaceChildren(); const tr=el('tr'), td=el('td','note'+(warn?' warn':''),t); td.colSpan=9; tr.appendChild(td); tb.appendChild(tr); }
 
   function fillSelect(sel, items, value){
     sel.replaceChildren();
@@ -296,14 +300,18 @@ dialog h2{font:700 22px/1.2 var(--font-display);margin:0}
   }
 
   async function saveRow(r, extra){
-    const p = priv.get(r.id) || { price:null, note:'' };
+    const p = priv.get(r.id) || { price:null, note:'', refPct:null };
     const payload = { id:r.id, num:r.num, name:r.name, status:r.status, topic:r.topic, paid:!!r.paid, referral:!!r.referral,
-                      price: p.price == null ? '' : String(p.price), note: p.note || '' };
+                      price: p.price == null ? '' : String(p.price), note: p.note || '', ref_pct: p.refPct == null ? '' : String(p.refPct) };
     Object.assign(payload, extra || {});
     const id = await rpc('ref_save_row', { p: payload });
     return id;
   }
 
+  function refShare(r, p){
+    if (!r.referral || !p || !p.price || !p.refPct) return 0;
+    return Math.round(p.price * p.refPct / 100);
+  }
   function render(){
     // stats
     const box = $('#stats'); box.replaceChildren();
@@ -316,9 +324,11 @@ dialog h2{font:700 22px/1.2 var(--font-display);margin:0}
     // money
     const money = $('#money'); money.replaceChildren();
     if (edit){
-      let total=0, got=0, wait=0;
-      for (const r of rows){ const p = priv.get(r.id); const v = p && p.price ? p.price : 0; total += v; if (r.paid) got += v; else wait += v; }
+      let total=0, got=0, wait=0, refSum=0;
+      for (const r of rows){ const p = priv.get(r.id); const v = p && p.price ? p.price : 0; total += v; if (r.paid) got += v; else wait += v; refSum += refShare(r, p); }
       tile(money, fmt(total)+' ₽', 'сумма всех работ', 't-blue');
+      tile(money, fmt(refSum)+' ₽', 'уходит рефералам', 't-pink');
+      tile(money, fmt(total-refSum)+' ₽', 'мне чистыми', 't-teal');
       tile(money, fmt(got)+' ₽', 'получено', 't-green');
       tile(money, fmt(wait)+' ₽', 'ещё должны', 't-red');
       tile(money, rows.filter(r=>r.referral).length, 'рефералов', 't-purple');
@@ -363,6 +373,25 @@ dialog h2{font:700 22px/1.2 var(--font-display);margin:0}
         rc.appendChild(inlineSelect('rf-'+r.id, [['1','Реферал'],['0','Не реферал']], r.referral?'1':'0', r.referral?'c-red':'c-green', 'Реферал: '+r.name,
           async v => { await saveRow(Object.assign({}, r, {referral:v==='1'})); r.referral = v==='1'; toast(r.referral?'Реферал':'Не реферал'); }));
         tr.appendChild(rc);
+        const pc = el('td','pct');
+        if (r.referral){
+          const inp = el('input'); inp.type='number'; inp.min='0'; inp.max='100'; inp.step='1'; inp.id='pc-'+r.id;
+          inp.setAttribute('aria-label','Процент реферала: '+r.name); inp.placeholder='%';
+          inp.value = p.refPct == null ? '' : p.refPct;
+          inp.addEventListener('click', e=>e.stopPropagation());
+          inp.addEventListener('keydown', e=>{ e.stopPropagation(); if (e.key==='Enter') inp.blur(); });
+          inp.addEventListener('change', async ()=>{
+            const v = inp.value.trim()==='' ? null : Math.min(100, Math.max(0, Number(inp.value)));
+            const cur = priv.get(r.id) || {price:null, note:'', refPct:null};
+            if (v === cur.refPct) return;
+            inp.disabled = true;
+            try { priv.set(r.id, Object.assign({}, cur, {refPct:v})); await saveRow(r); toast('Процент сохранён'); }
+            catch(e){ priv.set(r.id, cur); toast('Не удалось сохранить'); }
+            inp.disabled = false; render();
+          });
+          pc.append(inp, el('small', null, refShare(r, p) ? '= '+fmt(refShare(r, p))+' ₽' : ''));
+        } else pc.textContent = '—';
+        tr.appendChild(pc);
         tr.tabIndex = 0;
         tr.addEventListener('click', () => openRow(r.id));
         tr.addEventListener('keydown', e => { if (e.key==='Enter') openRow(r.id); });
@@ -412,7 +441,7 @@ dialog h2{font:700 22px/1.2 var(--font-display);margin:0}
   let editingId = null, delArmed = false;
   function openRow(id){
     editingId = id; delArmed = false; $('#delBtn').textContent = 'Удалить'; $('#rowErr').textContent = '';
-    const r = id ? rows.find(x=>x.id===id) : null, p = (id && priv.get(id)) || {price:null, note:''};
+    const r = id ? rows.find(x=>x.id===id) : null, p = (id && priv.get(id)) || {price:null, note:'', refPct:null};
     $('#rowTitle').textContent = r ? 'Изменить запись' : 'Новая запись';
     $('#delBtn').style.visibility = r ? 'visible' : 'hidden';
     $('#iNum').value = r ? r.num : Math.max(0, ...rows.map(x=>x.num||0)) + 1;
@@ -423,15 +452,18 @@ dialog h2{font:700 22px/1.2 var(--font-display);margin:0}
     $('#iRef').value = r && r.referral ? '1' : '0';
     $('#iPrice').value = p.price == null ? '' : p.price;
     $('#iNote').value = p.note || '';
+    $('#iPct').value = p.refPct == null ? '' : p.refPct;
+    $('#pctField').style.display = $('#iRef').value==='1' ? '' : 'none';
     $('#iTopic').value = r ? r.topic : '';
     $('#dlgRow').showModal(); (r ? $('#iStatus') : $('#iName')).focus();
   }
   $('#addBtn').addEventListener('click', () => openRow(null));
+  $('#iRef').addEventListener('change', () => { $('#pctField').style.display = $('#iRef').value==='1' ? '' : 'none'; });
   $('#formRow').addEventListener('submit', async e => {
     e.preventDefault();
     const payload = { id: editingId || '', num: Number($('#iNum').value)||0, name: $('#iName').value.trim(), status: $('#iStatus').value,
       topic: $('#iTopic').value.trim(), paid: $('#iPaid').value==='1', referral: $('#iRef').value==='1',
-      price: $('#iPrice').value.trim(), note: $('#iNote').value.trim() };
+      price: $('#iPrice').value.trim(), note: $('#iNote').value.trim(), ref_pct: $('#iRef').value==='1' ? $('#iPct').value.trim() : '' };
     if (!payload.name || !payload.topic){ $('#rowErr').textContent = 'Заполните ФИО и тему.'; return; }
     $('#rowSave').disabled = true;
     try { await rpc('ref_save_row', { p: payload }); $('#dlgRow').close(); toast('Сохранено'); await reload(); }
@@ -525,11 +557,11 @@ dialog h2{font:700 22px/1.2 var(--font-display);margin:0}
   // ---- CSV ----
   $('#csvBtn').addEventListener('click', () => {
     const esc = v => '"' + String(v==null?'':v).replace(/"/g,'""') + '"';
-    const head = ['№','ФИО','Статус','Оплата','Цена','Примечание','Реферал','Тема'];
+    const head = ['№','ФИО','Статус','Оплата','Цена','Примечание','Реферал','% реферала','Рефералу, ₽','Тема'];
     const lines = [head.map(esc).join(';')];
     for (const r of rows.slice().sort((a,b)=>a.num-b.num)){
       const p = priv.get(r.id) || {};
-      lines.push([r.num, r.name, r.status, r.paid?'Оплачено':'Не оплачено', p.price==null?'':p.price, p.note||'', r.referral?'Да':'Нет', r.topic].map(esc).join(';'));
+      lines.push([r.num, r.name, r.status, r.paid?'Оплачено':'Не оплачено', p.price==null?'':p.price, p.note||'', r.referral?'Да':'Нет', r.referral && p.refPct!=null ? p.refPct : '', refShare(r,p)||'', r.topic].map(esc).join(';'));
     }
     const blob = new Blob(['﻿' + lines.join('\r\n')], { type:'text/csv;charset=utf-8' });
     const a = el('a'); a.href = URL.createObjectURL(blob); a.download = 'referaty.csv';
