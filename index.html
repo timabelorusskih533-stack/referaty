@@ -65,7 +65,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .edit-only{display:none!important}
 body.edit .edit-only{display:revert!important}
 .table-box{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow-x:auto}
-table{width:100%;border-collapse:collapse;min-width:680px}
+table{width:100%;border-collapse:collapse;min-width:760px}
 th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:700}
 th.sortable{cursor:pointer;user-select:none}
@@ -75,6 +75,13 @@ td.name{font-weight:700;white-space:nowrap}
 td.topic{max-width:420px}
 td.price,th.price{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 td.price{font-weight:700}
+td.file{white-space:nowrap}
+.file-link{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--accent);font-weight:700;font-size:13px;cursor:pointer}
+.file-link svg{width:14px;height:14px;flex:none}
+.file-link:hover{border-color:var(--accent)}
+.file-meta{display:block;color:var(--muted);font-size:11px;margin-top:2px;max-width:150px;overflow:hidden;text-overflow:ellipsis}
+.file-actions{display:flex;gap:4px;margin-top:4px}
+.file-none{color:var(--muted);font-size:13px}
 td.pct{white-space:nowrap;text-align:right}
 td.pct input{width:62px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;font-size:14px;text-align:right}
 td.pct small{display:block;color:var(--muted);font-size:12px}
@@ -149,12 +156,12 @@ dialog h2{font:700 22px/1.2 var(--font-display);margin:0}
     <table>
       <thead><tr>
         <th class="sortable" id="thNum" title="Изменить порядок">№ ↓</th><th>ФИО</th><th>Статус</th><th>Оплата</th>
-        <th class="edit-only price">Цена, ₽</th><th class="edit-only">Примечание</th><th class="edit-only">Реферал</th><th class="edit-only price">% реферала</th><th>Тема</th>
+        <th class="edit-only price">Цена, ₽</th><th class="edit-only">Примечание</th><th class="edit-only">Реферал</th><th class="edit-only price">% реферала</th><th>Тема</th><th>Файл</th>
       </tr></thead>
-      <tbody id="tbody"><tr><td colspan="9" class="note">Загружаю список…</td></tr></tbody>
+      <tbody id="tbody"><tr><td colspan="10" class="note">Загружаю список…</td></tr></tbody>
     </table>
   </div>
-  <p class="sub edit-only">Статус, оплата и реферал меняются прямо в таблице. Нажмите на строку, чтобы изменить остальное. Цену, примечание, реферала и его процент видите только вы, остальным у ФИО видна только *.</p>
+  <p class="sub edit-only">Статус, оплата и реферал меняются прямо в таблице. Нажмите на строку, чтобы изменить остальное. Файл реферата загружается кнопкой в столбце «Файл» (до 15 МБ), скачать его сможет любой. Цену, примечание, реферала и его процент видите только вы, остальным у ФИО видна только *.</p>
   <footer><button type="button" id="editToggle" class="edit-link">редактирование таблицы</button></footer>
 </div>
 
@@ -237,7 +244,7 @@ dialog h2{font:700 22px/1.2 var(--font-display);margin:0}
   const fmt = n => (Number(n)||0).toLocaleString('ru-RU');
   function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.add('show'); clearTimeout(toast.t); toast.t=setTimeout(()=>t.classList.remove('show'),2200); }
 
-  let rows = [], statuses = [], priv = new Map();
+  let rows = [], statuses = [], priv = new Map(), files = new Map();
   let pass = null, edit = false, sortDesc = true, loaded = false;
   try { pass = sessionStorage.getItem('refPass'); } catch(e){}
 
@@ -256,12 +263,14 @@ dialog h2{font:700 22px/1.2 var(--font-display);margin:0}
   }
 
   async function loadPublic(){
-    const [r, s] = await Promise.all([
+    const [r, s, f] = await Promise.all([
       sb.from('ref_rows').select('id,num,name,status,topic,paid,referral'),
-      sb.from('ref_statuses').select('id,name,color,sort').order('sort').order('id')
+      sb.from('ref_statuses').select('id,name,color,sort').order('sort').order('id'),
+      sb.from('ref_files').select('row_id,name,size,updated_at')
     ]);
     if (r.error || s.error) throw (r.error || s.error);
     rows = r.data; statuses = s.data; loaded = true;
+    files = new Map((f.error ? [] : f.data).map(x => [x.row_id, x]));
   }
   async function loadPrivate(){
     const d = await rpc('ref_private_list');
@@ -272,7 +281,7 @@ dialog h2{font:700 22px/1.2 var(--font-display);margin:0}
     catch(e){ if (!loaded) setNote('Не удалось загрузить список. Обновите страницу.', true); else toast('Не удалось обновить данные'); }
   }
 
-  function setNote(t, warn){ const tb=$('#tbody'); tb.replaceChildren(); const tr=el('tr'), td=el('td','note'+(warn?' warn':''),t); td.colSpan=9; tr.appendChild(td); tb.appendChild(tr); }
+  function setNote(t, warn){ const tb=$('#tbody'); tb.replaceChildren(); const tr=el('tr'), td=el('td','note'+(warn?' warn':''),t); td.colSpan=10; tr.appendChild(td); tb.appendChild(tr); }
 
   function fillSelect(sel, items, value){
     sel.replaceChildren();
@@ -308,6 +317,70 @@ dialog h2{font:700 22px/1.2 var(--font-display);margin:0}
     return id;
   }
 
+  const DL_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10"/></svg>';
+  const MAX_FILE = 15 * 1024 * 1024;
+  const fmtSize = b => b >= 1048576 ? (b/1048576).toFixed(1).replace('.',',')+' МБ' : Math.max(1, Math.round(b/1024))+' КБ';
+  const ext = n => { const m = /\.([a-z0-9]+)$/i.exec(n||''); return m ? m[1].toUpperCase() : 'ФАЙЛ'; };
+  async function downloadFile(rowId, btn){
+    const meta = files.get(rowId); if (!meta) return;
+    const old = btn.innerHTML; btn.disabled = true; btn.textContent = 'Загрузка…';
+    try {
+      const { data, error } = await sb.from('ref_files').select('name,mime,data').eq('row_id', rowId).single();
+      if (error) throw error;
+      const bin = atob(data.data), arr = new Uint8Array(bin.length);
+      for (let i=0; i<bin.length; i++) arr[i] = bin.charCodeAt(i);
+      const blob = new Blob([arr], { type: data.mime || 'application/octet-stream' });
+      const a = el('a'); a.href = URL.createObjectURL(blob); a.download = data.name;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
+    } catch(e){ toast('Не удалось скачать файл'); }
+    btn.disabled = false; btn.innerHTML = old;
+  }
+  function readB64(file){
+    return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1] || ''); fr.onerror = rej; fr.readAsDataURL(file); });
+  }
+  async function uploadFile(rowId, file){
+    if (file.size > MAX_FILE){ toast('Файл больше 15 МБ — сожмите или сохраните в PDF'); return; }
+    toast('Загружаю '+file.name+'…');
+    try {
+      const b64 = await readB64(file);
+      await rpc('ref_upload_file', { p_row_id: rowId, p_name: file.name, p_mime: file.type || '', p_data: b64 });
+      toast('Файл загружен'); await reload();
+    } catch(e){ toast('Не удалось загрузить файл'); }
+  }
+  function fileCell(r){
+    const td = el('td','file'), meta = files.get(r.id);
+    if (meta){
+      const b = el('button','file-link'); b.type = 'button'; b.id = 'dl-'+r.id;
+      b.innerHTML = DL_ICON; b.appendChild(document.createTextNode('Скачать'));
+      b.title = meta.name; b.setAttribute('aria-label','Скачать реферат: '+meta.name);
+      b.addEventListener('click', e => { e.stopPropagation(); downloadFile(r.id, b); });
+      td.appendChild(b);
+      td.appendChild(el('span','file-meta', ext(meta.name)+' · '+fmtSize(meta.size)));
+    } else td.appendChild(el('span','file-none','—'));
+    if (edit){
+      const box = el('div','file-actions');
+      const inp = el('input'); inp.type = 'file'; inp.hidden = true; inp.id = 'fu-'+r.id;
+      inp.accept = '.doc,.docx,.pdf,.odt,.rtf,.txt,.ppt,.pptx';
+      inp.addEventListener('click', e => e.stopPropagation());
+      inp.addEventListener('change', () => { if (inp.files[0]) uploadFile(r.id, inp.files[0]); });
+      const up = el('button','small', meta ? 'Заменить' : 'Загрузить'); up.type = 'button';
+      up.addEventListener('click', e => { e.stopPropagation(); inp.click(); });
+      box.append(inp, up);
+      if (meta){
+        const del = el('button','small danger','Удалить'); del.type = 'button';
+        del.addEventListener('click', async e => {
+          e.stopPropagation();
+          if (del.dataset.armed !== '1'){ del.dataset.armed = '1'; del.textContent = 'Точно?'; return; }
+          del.disabled = true;
+          try { await rpc('ref_delete_file', { p_row_id: r.id }); toast('Файл удалён'); await reload(); }
+          catch(err){ toast('Не удалось удалить файл'); del.disabled = false; }
+        });
+        box.appendChild(del);
+      }
+      td.appendChild(box);
+    }
+    return td;
+  }
   function refShare(r, p){
     if (!r.referral || !p || !p.price || !p.refPct) return 0;
     return Math.round(p.price * p.refPct / 100);
@@ -332,6 +405,7 @@ dialog h2{font:700 22px/1.2 var(--font-display);margin:0}
       tile(money, fmt(got)+' ₽', 'получено', 't-green');
       tile(money, fmt(wait)+' ₽', 'ещё должны', 't-red');
       tile(money, rows.filter(r=>r.referral).length, 'рефералов', 't-purple');
+      tile(money, rows.filter(r=>files.has(r.id)).length + ' из ' + rows.length, 'с загруженным файлом', 't-gray');
     }
 
     // filters
@@ -397,6 +471,7 @@ dialog h2{font:700 22px/1.2 var(--font-display);margin:0}
         tr.addEventListener('keydown', e => { if (e.key==='Enter') openRow(r.id); });
       }
       tr.appendChild(el('td','topic', r.topic||''));
+      tr.appendChild(fileCell(r));
       tb.appendChild(tr);
     }
   }
