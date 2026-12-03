@@ -123,6 +123,8 @@ dialog h2{font:700 22px/1.2 var(--font-display);margin:0}
 .st-del{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;background:var(--red-soft);padding:8px;border-radius:8px}
 .title-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 .rev-btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:999px;border:1px solid var(--accent);color:var(--accent);background:var(--surface);font-weight:700;font-size:14px;text-decoration:none}
+.rev-btn[hidden]{display:none}
+.rev-btn.off{border-style:dashed;opacity:.7}
 .rev-btn:hover,.rev-btn.active{background:var(--accent);color:var(--surface)}
 .rev-count{font-size:12px;opacity:.8}
 .view{display:flex;flex-direction:column;gap:18px}
@@ -161,7 +163,7 @@ body.edit .rev-admin{display:flex!important}
 <div class="wrap">
   <header>
     <div>
-      <div class="title-row"><h1>Рефераты по истории</h1><a class="rev-btn" id="revBtn" href="#otzyvy">Отзывы<span class="rev-count" id="revCount"></span></a></div>
+      <div class="title-row"><h1>Рефераты по истории</h1><a class="rev-btn" id="revBtn" href="#otzyvy" hidden>Отзывы<span class="rev-count" id="revCount"></span></a></div>
       <p class="sub">Кафедра истории государства и права · темы и статус проверки</p>
     </div>
     <span class="badge-edit">Редактирование таблицы</span>
@@ -181,6 +183,7 @@ body.edit .rev-admin{display:flex!important}
     <button class="edit-only" id="statusesBtn" type="button">Статусы</button>
     <button class="edit-only" id="csvBtn" type="button">Скачать CSV</button>
     <button class="edit-only" id="passBtn" type="button">Сменить пароль</button>
+    <button class="edit-only" id="revToggle" type="button">Отзывы: …</button>
   </div>
 
   <div class="table-box">
@@ -559,14 +562,14 @@ body.edit .rev-admin{display:flex!important}
     edit = true; document.body.classList.add('edit');
     $('#editToggle').textContent = 'выйти из редактирования';
     try { await loadPrivate(); } catch(e){}
-    render(); if (location.hash==='#otzyvy') showReviews();
+    render(); applyReviewsVisibility(); if (location.hash==='#otzyvy') showReviews();
   }
   function leaveEdit(){
     edit = false; pass = null; priv = new Map();
     try { sessionStorage.removeItem('refPass'); } catch(e){}
     document.body.classList.remove('edit');
     $('#editToggle').textContent = 'редактирование таблицы';
-    adminReviews = []; render(); if (location.hash==='#otzyvy') showReviews();
+    adminReviews = []; render(); applyReviewsVisibility(); if (location.hash==='#otzyvy' && reviewsOn) showReviews();
   }
   $('#editToggle').addEventListener('click', () => {
     if (edit) return leaveEdit();
@@ -728,7 +731,20 @@ body.edit .rev-admin{display:flex!important}
   });
 
   // ---- reviews ----
-  let reviews = [], adminReviews = [], myRating = 5;
+  let reviews = [], adminReviews = [], myRating = 5, reviewsOn = false;
+  async function loadFlags(){
+    try { const { data } = await sb.from('ref_public').select('k,v'); reviewsOn = !!(data||[]).find(x=>x.k==='reviews_on' && x.v==='true'); } catch(e){}
+    applyReviewsVisibility();
+  }
+  function applyReviewsVisibility(){
+    const visible = reviewsOn || edit;
+    $('#revBtn').hidden = !visible;
+    $('#revBtn').classList.toggle('off', !reviewsOn);
+    $('#revBtn').title = reviewsOn ? '' : 'Раздел скрыт от посетителей';
+    $('#revToggle').textContent = reviewsOn ? 'Отзывы: показаны — скрыть' : 'Отзывы: скрыты — показать';
+    if (!visible && location.hash === '#otzyvy'){ history.replaceState('', document.title, location.pathname + location.search); }
+    route();
+  }
   const stars = n => { const sp = el('span','stars'); sp.setAttribute('aria-label', n+' из 5');
     for (let i=1;i<=5;i++){ const s = el('span', i<=n ? '' : 'off', '★'); sp.appendChild(s); } return sp; };
   const fmtDate = d => new Date(d).toLocaleDateString('ru-RU', { day:'numeric', month:'long', year:'numeric' });
@@ -783,7 +799,7 @@ body.edit .rev-admin{display:flex!important}
   }
   async function showReviews(){ await loadReviews(); renderReviews(); }
   function route(){
-    const rev = location.hash === '#otzyvy';
+    const rev = location.hash === '#otzyvy' && (reviewsOn || edit);
     $('#viewMain').hidden = rev; $('#viewReviews').hidden = !rev;
     $('#revBtn').classList.toggle('active', rev);
     if (rev){ showReviews(); window.scrollTo(0,0); }
@@ -822,11 +838,19 @@ body.edit .rev-admin{display:flex!important}
     catch(err){ toast('Не удалось добавить отзыв'); }
   });
 
+  $('#revToggle').addEventListener('click', async () => {
+    const b = $('#revToggle'); b.disabled = true;
+    try { await rpc('ref_set_public', { p_k:'reviews_on', p_v: reviewsOn ? 'false' : 'true' }); reviewsOn = !reviewsOn; applyReviewsVisibility();
+      toast(reviewsOn ? 'Раздел отзывов показан всем' : 'Раздел отзывов скрыт'); }
+    catch(e){ toast('Не удалось переключить'); }
+    b.disabled = false;
+  });
+
   // ---- start ----
   (async () => {
     await reload();
     loadReviews().catch(()=>{});
-    route();
+    await loadFlags();
     if (pass){
       try { const { data } = await sb.rpc('ref_check', { p_pass: pass }); if (data) await enterEdit(); else leaveEdit(); } catch(e){}
     }
