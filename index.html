@@ -121,6 +121,36 @@ dialog h2{font:700 22px/1.2 var(--font-display);margin:0}
 .st-item .moves button{padding:0 6px;font-size:11px;line-height:1.4}
 .st-item .btns{display:flex;gap:6px}
 .st-del{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;background:var(--red-soft);padding:8px;border-radius:8px}
+.title-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.rev-btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:999px;border:1px solid var(--accent);color:var(--accent);background:var(--surface);font-weight:700;font-size:14px;text-decoration:none}
+.rev-btn:hover,.rev-btn.active{background:var(--accent);color:var(--surface)}
+.rev-count{font-size:12px;opacity:.8}
+.view{display:flex;flex-direction:column;gap:18px}
+.view[hidden]{display:none}
+.rev-head{display:flex;flex-direction:column;gap:6px}
+.rev-head h2{font:700 24px/1.2 var(--font-display);margin:0}
+.back-link{color:var(--accent);font-size:14px;text-decoration:none;width:max-content}
+.back-link:hover{text-decoration:underline}
+.rev-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.rev-card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.rev-card.pending{border-style:dashed;border-color:var(--amber)}
+.rev-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.rev-name{font-weight:700}
+.rev-date{color:var(--muted);font-size:13px}
+.stars{color:var(--amber);letter-spacing:2px;font-size:16px}
+.stars .off{color:var(--line)}
+.rev-text{margin:0;white-space:pre-wrap;line-height:1.55}
+.rev-tag{font-size:12px;color:var(--muted);font-style:italic}
+.rev-acts{display:flex;gap:6px;flex-wrap:wrap}
+.rev-new h3,.rev-admin h3{font:700 18px/1.2 var(--font-display);margin:0}
+.rev-admin{display:none;flex-direction:column;gap:12px;background:var(--accent-soft);border-radius:12px;padding:16px}
+body.edit .rev-admin{display:flex!important}
+.rev-form{display:flex;flex-direction:column;gap:12px}
+.rev-form .field textarea{min-height:90px}
+.stars-input{display:flex;gap:2px}
+.stars-input button{border:0;background:none;padding:0 2px;font-size:28px;line-height:1;color:var(--line);cursor:pointer}
+.stars-input button.on{color:var(--amber)}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:10}
 .toast.show{opacity:1}
 @media (prefers-reduced-motion: reduce){.toast{transition:none}}
@@ -131,12 +161,13 @@ dialog h2{font:700 22px/1.2 var(--font-display);margin:0}
 <div class="wrap">
   <header>
     <div>
-      <h1>Рефераты по истории</h1>
+      <div class="title-row"><h1>Рефераты по истории</h1><a class="rev-btn" id="revBtn" href="#otzyvy">Отзывы<span class="rev-count" id="revCount"></span></a></div>
       <p class="sub">Кафедра истории государства и права · темы и статус проверки</p>
     </div>
     <span class="badge-edit">Редактирование таблицы</span>
   </header>
 
+  <div id="viewMain" class="view">
   <section class="stats" id="stats" aria-label="Сводка по статусам"></section>
   <section class="money" id="money" aria-label="Деньги"></section>
 
@@ -162,6 +193,49 @@ dialog h2{font:700 22px/1.2 var(--font-display);margin:0}
     </table>
   </div>
   <p class="sub edit-only">Статус, оплата и реферал меняются прямо в таблице. Нажмите на строку, чтобы изменить остальное. Файл реферата загружается кнопкой в столбце «Файл» (до 15 МБ), скачать его сможет любой. Цену, примечание, реферала и его процент видите только вы, остальным у ФИО видна только *.</p>
+  </div>
+
+  <section id="viewReviews" class="view" hidden aria-labelledby="revTitle">
+    <div class="rev-head">
+      <a href="#" class="back-link" id="backLink">← К списку рефератов</a>
+      <h2 id="revTitle">Отзывы</h2>
+    </div>
+    <div class="stats" id="revStats"></div>
+
+    <div class="rev-admin edit-only" id="revAdmin">
+      <h3>На проверке</h3>
+      <div class="rev-list" id="revPending"></div>
+      <h3>Добавить отзыв от админа</h3>
+      <p class="sub" style="margin:0">Например, если человек написал отзыв вам в личку. На сайте такой отзыв будет с пометкой «добавлен администратором».</p>
+      <form id="formAdminRev" class="rev-form">
+        <div class="row2">
+          <div class="field"><label for="aRevName">Подпись</label><input id="aRevName" maxlength="60" required placeholder="Как подписать"></div>
+          <div class="field"><label for="aRevRating">Оценка</label><select id="aRevRating"><option value="5">5 — отлично</option><option value="4">4 — хорошо</option><option value="3">3 — нормально</option><option value="2">2 — плохо</option><option value="1">1 — очень плохо</option></select></div>
+        </div>
+        <div class="field"><label for="aRevText">Текст отзыва</label><textarea id="aRevText" maxlength="1500" required></textarea></div>
+        <div class="actions"><div class="right"><button type="submit" class="primary">Опубликовать</button></div></div>
+      </form>
+    </div>
+
+    <div class="rev-list" id="revList"></div>
+
+    <div class="rev-card rev-new">
+      <h3>Оставить отзыв</h3>
+      <form id="formRev" class="rev-form">
+        <div class="row2">
+          <div class="field"><label for="revName">Как вас подписать</label><input id="revName" maxlength="60" required placeholder="Например: Иван, 965 группа"></div>
+          <div class="field"><label>Оценка</label>
+            <div class="stars-input" id="starsInput" role="radiogroup" aria-label="Оценка от 1 до 5"></div>
+          </div>
+        </div>
+        <div class="field"><label for="revText">Отзыв</label><textarea id="revText" maxlength="1500" required placeholder="Как всё прошло, получили ли зачёт, что понравилось"></textarea></div>
+        <input type="text" id="revHp" tabindex="-1" autocomplete="off" class="hp" aria-hidden="true">
+        <p class="err" id="revErr"></p>
+        <div class="actions"><p class="sub" style="margin:0">Отзыв появится после проверки.</p><div class="right"><button type="submit" class="primary" id="revSend">Отправить</button></div></div>
+      </form>
+    </div>
+  </section>
+
   <footer><button type="button" id="editToggle" class="edit-link">редактирование таблицы</button></footer>
 </div>
 
@@ -485,14 +559,14 @@ dialog h2{font:700 22px/1.2 var(--font-display);margin:0}
     edit = true; document.body.classList.add('edit');
     $('#editToggle').textContent = 'выйти из редактирования';
     try { await loadPrivate(); } catch(e){}
-    render();
+    render(); if (location.hash==='#otzyvy') showReviews();
   }
   function leaveEdit(){
     edit = false; pass = null; priv = new Map();
     try { sessionStorage.removeItem('refPass'); } catch(e){}
     document.body.classList.remove('edit');
     $('#editToggle').textContent = 'редактирование таблицы';
-    render();
+    adminReviews = []; render(); if (location.hash==='#otzyvy') showReviews();
   }
   $('#editToggle').addEventListener('click', () => {
     if (edit) return leaveEdit();
@@ -653,9 +727,106 @@ dialog h2{font:700 22px/1.2 var(--font-display);margin:0}
     catch(err){ $('#npErr').textContent='Не удалось сменить пароль.'; }
   });
 
+  // ---- reviews ----
+  let reviews = [], adminReviews = [], myRating = 5;
+  const stars = n => { const sp = el('span','stars'); sp.setAttribute('aria-label', n+' из 5');
+    for (let i=1;i<=5;i++){ const s = el('span', i<=n ? '' : 'off', '★'); sp.appendChild(s); } return sp; };
+  const fmtDate = d => new Date(d).toLocaleDateString('ru-RU', { day:'numeric', month:'long', year:'numeric' });
+  async function loadReviews(){
+    const { data, error } = await sb.from('ref_reviews').select('id,name,rating,text,by_admin,created_at').order('created_at', { ascending:false });
+    if (!error) reviews = data;
+    if (edit){ try { adminReviews = await rpc('ref_reviews_admin'); } catch(e){ adminReviews = []; } }
+    $('#revCount').textContent = reviews.length ? '· '+reviews.length : '';
+  }
+  function reviewCard(rv, admin){
+    const c = el('article','rev-card'+(rv.status==='pending'?' pending':''));
+    const top = el('div','rev-top'); top.append(el('span','rev-name', rv.name), el('span','rev-date', fmtDate(rv.created_at)));
+    c.append(top, stars(rv.rating), el('p','rev-text', rv.text));
+    if (rv.by_admin) c.appendChild(el('span','rev-tag','добавлен администратором'));
+    if (admin){
+      const a = el('div','rev-acts');
+      if (rv.status === 'pending'){
+        const pub = el('button','small primary','Опубликовать'); pub.type='button';
+        pub.addEventListener('click', async ()=>{ pub.disabled=true; try{ await rpc('ref_review_save',{p_id:rv.id,p_name:null,p_rating:null,p_text:null,p_status:'published'}); toast('Отзыв опубликован'); await showReviews(); }catch(e){ toast('Не удалось'); pub.disabled=false; } });
+        a.appendChild(pub);
+      } else {
+        const hide = el('button','small','Скрыть'); hide.type='button';
+        hide.addEventListener('click', async ()=>{ hide.disabled=true; try{ await rpc('ref_review_save',{p_id:rv.id,p_name:null,p_rating:null,p_text:null,p_status:'pending'}); toast('Отзыв скрыт'); await showReviews(); }catch(e){ toast('Не удалось'); hide.disabled=false; } });
+        a.appendChild(hide);
+      }
+      const del = el('button','small danger','Удалить'); del.type='button';
+      del.addEventListener('click', async ()=>{
+        if (del.dataset.armed!=='1'){ del.dataset.armed='1'; del.textContent='Точно удалить?'; return; }
+        del.disabled=true; try{ await rpc('ref_review_delete',{p_id:rv.id}); toast('Отзыв удалён'); await showReviews(); }catch(e){ toast('Не удалось'); del.disabled=false; }
+      });
+      a.appendChild(del); c.appendChild(a);
+    }
+    return c;
+  }
+  function renderReviews(){
+    const st = $('#revStats'); st.replaceChildren();
+    const tileR = (n, label, cls) => { const d = el('div','stat'+(cls?' '+cls:'')); d.appendChild(el('b',null,n)); d.appendChild(el('span',null,label)); st.appendChild(d); };
+    const okName = (statuses.find(s=>s.color==='green')||{}).name || 'Зачет';
+    const ok = rows.filter(r=>r.status===okName).length;
+    tileR(ok+' из '+rows.length, 'работ получили зачёт', 't-green');
+    const avg = reviews.length ? (reviews.reduce((a,r)=>a+r.rating,0)/reviews.length) : 0;
+    tileR(reviews.length ? avg.toFixed(1).replace('.',',')+' ★' : '—', 'средняя оценка', 't-amber');
+    tileR(reviews.length, 'отзывов', 't-blue');
+    const list = $('#revList'); list.replaceChildren();
+    const shown = edit ? adminReviews.filter(r=>r.status==='published') : reviews;
+    if (!shown.length) list.appendChild(el('p','sub','Отзывов пока нет. Будьте первым.'));
+    for (const rv of shown) list.appendChild(reviewCard(Object.assign({status:'published'}, rv), edit));
+    const pend = $('#revPending'); pend.replaceChildren();
+    const pl = adminReviews.filter(r=>r.status==='pending');
+    if (!pl.length) pend.appendChild(el('p','sub','Новых отзывов нет.'));
+    for (const rv of pl) pend.appendChild(reviewCard(rv, true));
+  }
+  async function showReviews(){ await loadReviews(); renderReviews(); }
+  function route(){
+    const rev = location.hash === '#otzyvy';
+    $('#viewMain').hidden = rev; $('#viewReviews').hidden = !rev;
+    $('#revBtn').classList.toggle('active', rev);
+    if (rev){ showReviews(); window.scrollTo(0,0); }
+  }
+  window.addEventListener('hashchange', route);
+  $('#backLink').addEventListener('click', e => { e.preventDefault(); history.pushState('', document.title, location.pathname + location.search); route(); });
+  (function buildStars(){
+    const box = $('#starsInput');
+    const paint = () => [...box.children].forEach((b,i)=>{ b.classList.toggle('on', i<myRating); b.setAttribute('aria-checked', String(i+1===myRating)); });
+    for (let i=1;i<=5;i++){ const b = el('button', null, '★'); b.type='button'; b.setAttribute('role','radio'); b.setAttribute('aria-label', i+' из 5');
+      b.addEventListener('click', ()=>{ myRating=i; paint(); }); box.appendChild(b); }
+    paint();
+  })();
+  $('#formRev').addEventListener('submit', async e => {
+    e.preventDefault(); $('#revErr').textContent='';
+    if ($('#revHp').value) return;
+    const name = $('#revName').value.trim(), text = $('#revText').value.trim();
+    if (name.length < 2){ $('#revErr').textContent='Укажите, как вас подписать.'; return; }
+    if (text.length < 10){ $('#revErr').textContent='Напишите хотя бы пару слов (от 10 символов).'; return; }
+    $('#revSend').disabled = true;
+    try {
+      const { error } = await sb.rpc('ref_submit_review', { p_name:name, p_rating:myRating, p_text:text });
+      if (error) throw error;
+      $('#revName').value=''; $('#revText').value=''; myRating=5; $('#starsInput').firstChild.click(); [...$('#starsInput').children][4].click();
+      toast('Спасибо! Отзыв появится после проверки');
+      if (edit) await showReviews();
+    } catch(err){ $('#revErr').textContent = /slow down/.test(err.message||'') ? 'Слишком много отзывов подряд, попробуйте через минуту.' : 'Не удалось отправить. Попробуйте ещё раз.'; }
+    finally { $('#revSend').disabled = false; }
+  });
+  $('#formAdminRev').addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = $('#aRevName').value.trim(), text = $('#aRevText').value.trim();
+    if (!name || !text) return;
+    try { await rpc('ref_review_save', { p_id:null, p_name:name, p_rating:Number($('#aRevRating').value), p_text:text, p_status:'published' });
+      $('#aRevName').value=''; $('#aRevText').value=''; toast('Отзыв добавлен'); await showReviews(); }
+    catch(err){ toast('Не удалось добавить отзыв'); }
+  });
+
   // ---- start ----
   (async () => {
     await reload();
+    loadReviews().catch(()=>{});
+    route();
     if (pass){
       try { const { data } = await sb.rpc('ref_check', { p_pass: pass }); if (data) await enterEdit(); else leaveEdit(); } catch(e){}
     }
